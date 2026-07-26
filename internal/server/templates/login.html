@@ -1,0 +1,13 @@
+{{define "title"}}Anmelden{{end}}
+{{define "content"}}
+<div class="panel" style="max-width:380px;margin:40px auto">
+  <h2 style="margin-top:0">Anmelden</h2>
+  {{if .Error}}<div class="notice notice-warn">{{.Error}}</div>{{end}}
+  <form method="post" action="/login">
+    <input type="hidden" name="redirect" value="{{.Redirect}}">
+    <p><label>Benutzername<br><input type="text" name="username" class="name" required autofocus></label></p>
+    <p><label>Passwort<br><input type="password" name="password" class="name" required></label></p>
+    <p><button class="primary" type="submit">Anmelden</button></p>
+  </form>
+</div>
+{{end}}

@@ -1,0 +1,17 @@
+{{define "title"}}Hochladen{{end}}
+{{define "content"}}
+<div class="panel">
+  <h2 style="margin-top:0">Beleg hochladen</h2>
+  {{if .DuplicateID}}
+  <div class="notice notice-warn">
+    Dieser Beleg ist bereits im System.
+    <a href="/receipts/{{.DuplicateID}}">Beleg #{{.DuplicateID}} ansehen</a>.
+  </div>
+  {{end}}
+  <p class="muted">Foto eines Kassenbons auswählen. Die Extraktion per KI kann einige Sekunden dauern.</p>
+  <form method="post" action="/upload" enctype="multipart/form-data">
+    <p><input type="file" name="image" accept="image/*" required></p>
+    <p><button class="primary" type="submit">Hochladen &amp; extrahieren</button></p>
+  </form>
+</div>
+{{end}}

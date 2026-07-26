@@ -1,0 +1,57 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{block "title" .}}Finanz-Analyzer{{end}}</title>
+<style>
+  :root { --bg:#0f1115; --panel:#1a1d24; --border:#2a2f3a; --fg:#e6e8ec; --muted:#8a92a3; --accent:#4f9cff; --good:#3fb879; --bad:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background:var(--bg); color:var(--fg); }
+  a { color:var(--accent); text-decoration:none; }
+  a:hover { text-decoration:underline; }
+  header { background:var(--panel); border-bottom:1px solid var(--border); padding:12px 20px; display:flex; gap:20px; align-items:center; }
+  header .brand { font-weight:700; }
+  header .spacer { flex:1; }
+  header .user { color:var(--muted); font-size:14px; }
+  main { max-width:1100px; margin:0 auto; padding:20px; }
+  .panel { background:var(--panel); border:1px solid var(--border); border-radius:8px; padding:16px; margin-bottom:16px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { text-align:left; padding:8px 10px; border-bottom:1px solid var(--border); }
+  th { color:var(--muted); font-weight:600; font-size:13px; text-transform:uppercase; letter-spacing:.04em; }
+  td.num, th.num { text-align:right; font-variant-numeric:tabular-nums; }
+  input, select, button { background:#0c0e12; color:var(--fg); border:1px solid var(--border); border-radius:6px; padding:6px 8px; font-size:14px; }
+  input.sm { width:80px; } input.name { width:100%; }
+  button { cursor:pointer; background:#20242d; }
+  button.primary { background:var(--accent); color:#fff; border-color:var(--accent); }
+  button.danger { color:var(--bad); }
+  .muted { color:var(--muted); }
+  .good { color:#3fb879; } .bad { color:var(--bad); }
+  .tag { display:inline-flex; align-items:center; gap:4px; background:#22303f; border:1px solid #2f4356; color:#bcd6f5; border-radius:12px; padding:2px 8px; font-size:12px; margin:2px; }
+  .tag form { display:inline; }
+  .tag button { background:none; border:none; color:#7fa9d6; padding:0 2px; }
+  .row { display:flex; gap:16px; flex-wrap:wrap; }
+  .col { flex:1; min-width:320px; }
+  img.receipt { max-width:100%; border-radius:8px; border:1px solid var(--border); }
+  pre { background:#0c0e12; border:1px solid var(--border); border-radius:6px; padding:12px; overflow:auto; font-size:12px; max-height:600px; }
+  .pill { padding:2px 8px; border-radius:10px; font-size:12px; }
+  .pill.extracted { background:#3a2f14; color:#e0b34d; }
+  .pill.reviewed { background:#153a29; color:#4bd18a; }
+  .notice { border-radius:6px; padding:10px 12px; margin-bottom:12px; border:1px solid var(--border); }
+  .notice-warn { background:#3a2f14; border-color:#5a4a1e; color:#e0b34d; }
+</style>
+</head>
+<body>
+<header>
+  <span class="brand">💶 Finanz-Analyzer</span>
+  <a href="/">Belege</a>
+  <a href="/upload">Hochladen</a>
+  <a href="/reports">Auswertungen</a>
+  <a href="/analyze">Diagramme</a>
+  {{if .Username}}<span class="spacer"></span><span class="user">{{.Username}}</span><a href="/logout">Abmelden</a>{{end}}
+</header>
+<main>
+{{block "content" .}}{{end}}
+</main>
+</body>
+</html>{{end}}

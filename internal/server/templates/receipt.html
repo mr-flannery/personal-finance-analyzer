@@ -1,0 +1,111 @@
+{{define "title"}}Beleg #{{.R.ID}}{{end}}
+{{define "content"}}
+<p><a href="/">&larr; Alle Belege</a></p>
+
+<div class="row">
+  <div class="col">
+    <div class="panel">
+      <h3 style="margin-top:0">Beleg-Kopf
+        <span class="pill {{.R.Status}}">{{.R.Status}}</span>
+      </h3>
+      <form method="post" action="/receipts/{{.R.ID}}/header">
+        <table>
+          <tr><td>Geschäft</td><td><input class="name" name="store" value="{{.R.Store}}"></td></tr>
+          <tr><td>Datum</td><td><input type="date" name="purchased_at" value="{{dateiso .R.PurchasedAt}}"></td></tr>
+          <tr><td>Summe (€)</td><td><input class="sm" name="total" value="{{eurbare .R.TotalCents}}"></td></tr>
+        </table>
+        <p><button class="primary" type="submit">Kopf speichern &amp; als geprüft markieren</button></p>
+      </form>
+      <p class="muted">Eingereicht von {{.R.SubmittedBy}}</p>
+    </div>
+
+    <div class="panel">
+      <h3 style="margin-top:0">Abgleich</h3>
+      <p>Positionssumme: <strong>{{eur .ItemsSum}}</strong> &middot; Belegsumme: <strong>{{eur .R.TotalCents}}</strong></p>
+      {{if .Reconciles}}
+        <p class="good">✓ Stimmt überein.</p>
+      {{else}}
+        <p class="bad">⚠ Differenz von {{eur .Diff}} — bitte Positionen prüfen/korrigieren.</p>
+      {{end}}
+    </div>
+
+    {{if .Extraction}}
+    <div class="panel">
+      <h3 style="margin-top:0">Extraktions-Trace (Modell)</h3>
+      <p class="muted">{{.Extraction.Model}} &middot; {{.Extraction.PromptTokens}}+{{.Extraction.CompletionTokens}} Tokens &middot; ${{printf "%.4f" .Extraction.CostUSD}}</p>
+      <details>
+        <summary>Roh-Antwort des Modells anzeigen</summary>
+        <pre>{{json .Extraction.RawResponse}}</pre>
+      </details>
+    </div>
+    {{end}}
+  </div>
+
+  <div class="col">
+    <div class="panel">
+      <img class="receipt" src="/image/{{.R.ID}}" alt="Beleg">
+    </div>
+  </div>
+</div>
+
+<div class="panel">
+  <h3 style="margin-top:0">Positionen</h3>
+  <table>
+    <thead>
+      <tr><th>Name</th><th class="num">Menge</th><th class="num">Einzelpreis</th><th class="num">Zeilensumme</th><th>MwSt</th><th>Tags</th><th></th></tr>
+    </thead>
+    <tbody>
+      {{$rid := .R.ID}}
+      {{range $item := .R.Items}}
+      <tr>
+        <form method="post" action="/items/{{$item.ID}}" id="item-{{$item.ID}}">
+          <input type="hidden" name="receipt_id" value="{{$rid}}">
+          <td><input class="name" name="name" value="{{$item.Name}}" form="item-{{$item.ID}}"></td>
+          <td class="num"><input class="sm" name="quantity" value="{{qty $item.Quantity}}" form="item-{{$item.ID}}"></td>
+          <td class="num"><input class="sm" name="unit_price" value="{{eurbare $item.UnitPriceCents}}" form="item-{{$item.ID}}"></td>
+          <td class="num"><input class="sm" name="line_total" value="{{eurbare $item.LineTotalCents}}" form="item-{{$item.ID}}"></td>
+          <td><input class="sm" name="tax_class" value="{{$item.TaxClass}}" form="item-{{$item.ID}}" style="width:40px"></td>
+        </form>
+        <td>
+          {{range $item.Tags}}
+          <span class="tag">{{.}}
+            <form method="post" action="/items/{{$item.ID}}/tags/delete">
+              <input type="hidden" name="receipt_id" value="{{$rid}}">
+              <input type="hidden" name="tag" value="{{.}}">
+              <button type="submit" title="entfernen">×</button>
+            </form>
+          </span>
+          {{end}}
+          <form method="post" action="/items/{{$item.ID}}/tags" style="display:inline">
+            <input type="hidden" name="receipt_id" value="{{$rid}}">
+            <input name="tag" placeholder="tag hinzufügen" list="alltags" style="width:120px">
+            <button type="submit">+</button>
+          </form>
+        </td>
+        <td style="white-space:nowrap">
+          <button type="submit" class="primary" form="item-{{$item.ID}}">✓</button>
+          <form method="post" action="/items/{{$item.ID}}/delete" style="display:inline">
+            <input type="hidden" name="receipt_id" value="{{$rid}}">
+            <button type="submit" class="danger">🗑</button>
+          </form>
+        </td>
+      </tr>
+      {{end}}
+    </tbody>
+  </table>
+
+  <h4>Position hinzufügen</h4>
+  <form method="post" action="/receipts/{{.R.ID}}/items">
+    <input name="name" placeholder="Name">
+    <input class="sm" name="quantity" placeholder="Menge" value="1">
+    <input class="sm" name="unit_price" placeholder="Einzel">
+    <input class="sm" name="line_total" placeholder="Summe">
+    <input class="sm" name="tax_class" placeholder="MwSt" style="width:40px">
+    <button class="primary" type="submit">+ Hinzufügen</button>
+  </form>
+</div>
+
+<datalist id="alltags">
+  {{range .AllTags}}<option value="{{.}}">{{end}}
+</datalist>
+{{end}}

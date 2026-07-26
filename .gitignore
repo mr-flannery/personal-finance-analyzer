@@ -1,0 +1,12 @@
+# Build artifacts
+/pfa
+*.test
+
+# Secrets
+.env
+
+# Uploaded receipt images (originals kept locally; the 4 samples in img/ are fine to keep)
+/img/*_*.jpg
+
+# Local volume mount for container image dir
+/data

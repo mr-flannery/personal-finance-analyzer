@@ -1,0 +1,8 @@
+.git
+.env
+/pfa
+*.test
+/data
+img/*_*.jpg
+.github
+README.md

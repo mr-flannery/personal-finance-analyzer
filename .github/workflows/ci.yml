@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test:
+    name: Test (unit + integration)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: pfa
+          POSTGRES_PASSWORD: pfa
+          POSTGRES_DB: pfa
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U pfa"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PFA_TEST_DATABASE_URL: postgres://pfa:pfa@localhost:5433/pfa?sslmode=disable
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.25"
+
+      - name: Build and vet
+        run: go build ./... && go vet ./...
+
+      - name: Test with race detector
+        run: go test -race ./...
+
+  deploy:
+    name: Deploy to Railway
+    runs-on: ubuntu-latest
+    needs: [test]
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Railway CLI
+        run: npm install -g @railway/cli
+
+      - name: Set Railway environment variables
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: |
+          set_variables() {
+            railway variables set --skip-deploys OPENROUTER_API_KEY="${{ secrets.OPENROUTER_API_KEY }}" --service ${{ vars.RAILWAY_SERVICE_NAME }} && \
+            railway variables set --skip-deploys PFA_ADMIN_USERNAME="${{ secrets.PFA_ADMIN_USERNAME }}" --service ${{ vars.RAILWAY_SERVICE_NAME }} && \
+            railway variables set --skip-deploys PFA_ADMIN_PASSWORD="${{ secrets.PFA_ADMIN_PASSWORD }}" --service ${{ vars.RAILWAY_SERVICE_NAME }} && \
+            railway variables set --skip-deploys ENVIRONMENT_MODE="production" --service ${{ vars.RAILWAY_SERVICE_NAME }} && \
+            railway variables set --skip-deploys COMMIT_HASH="${{ github.sha }}" --service ${{ vars.RAILWAY_SERVICE_NAME }}
+          }
+
+          MAX_ATTEMPTS=3
+          DELAY=10
+
+          for attempt in $(seq 1 $MAX_ATTEMPTS); do
+            echo "Setting variables attempt $attempt of $MAX_ATTEMPTS"
+            if set_variables; then
+              echo "Variables set successfully"
+              break
+            fi
+            if [ $attempt -lt $MAX_ATTEMPTS ]; then
+              echo "Failed to set variables. Waiting ${DELAY}s before retry..."
+              sleep $DELAY
+              DELAY=$((DELAY * 2))
+            else
+              echo "Failed to set variables after $MAX_ATTEMPTS attempts"
+              exit 1
+            fi
+          done
+
+      - name: Deploy to Railway
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+        run: |
+          MAX_ATTEMPTS=5
+          DELAY=60
+
+          for attempt in $(seq 1 $MAX_ATTEMPTS); do
+            echo "Deployment attempt $attempt of $MAX_ATTEMPTS"
+            if output=$(railway up --verbose --service ${{ vars.RAILWAY_SERVICE_NAME }} 2>&1); then
+              echo "Deployment successful"
+              echo "$output"
+              exit 0
+            fi
+            echo "Deployment failed"
+            echo "$output"
+            if echo "$output" | grep -qi "rate limit"; then
+              if [ $attempt -lt $MAX_ATTEMPTS ]; then
+                echo "Rate limited. Waiting ${DELAY}s before retry..."
+                sleep $DELAY
+                DELAY=$((DELAY * 2))
+                if [ $DELAY -gt 480 ]; then DELAY=480; fi
+              else
+                echo "Max retry attempts reached"
+                exit 1
+              fi
+            else
+              echo "Non-rate-limit error, failing immediately"
+              exit 1
+            fi
+          done
+
+          echo "Deployment failed after $MAX_ATTEMPTS attempts"
+          exit 1

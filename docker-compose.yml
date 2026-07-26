@@ -1,0 +1,20 @@
+services:
+  postgres:
+    image: postgres:17-alpine
+    container_name: pfa-postgres
+    environment:
+      POSTGRES_USER: pfa
+      POSTGRES_PASSWORD: pfa
+      POSTGRES_DB: pfa
+    ports:
+      - "5433:5432"
+    volumes:
+      - pfa-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pfa -d pfa"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pfa-pgdata:

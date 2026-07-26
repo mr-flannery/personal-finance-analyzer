@@ -1,0 +1,185 @@
+{{define "title"}}Diagramme{{end}}
+{{define "content"}}
+<div class="panel">
+  <h2 style="margin-top:0">Ausgaben über Zeit</h2>
+  <div class="row" style="align-items:center;margin-bottom:12px">
+    <label>Zeitraster
+      <select id="granularity">
+        <option value="month" selected>Monat</option>
+        <option value="week">Woche</option>
+        <option value="day">Tag</option>
+      </select>
+    </label>
+    <div id="timelineFilter" class="muted">Kein Filter — Balken anklicken für Details.</div>
+  </div>
+  <div id="chips" style="margin-bottom:8px"></div>
+  <canvas id="timeline" height="110"></canvas>
+  <div id="periodItems" style="margin-top:14px"></div>
+</div>
+
+<div class="panel">
+  <h2 style="margin-top:0">Größte Ausgaben</h2>
+  <div class="row" style="align-items:center;margin-bottom:12px">
+    <label>von <input type="date" id="topFrom"></label>
+    <label>bis <input type="date" id="topTo"></label>
+    <label>gruppieren nach
+      <select id="topBy">
+        <option value="item" selected>Artikel</option>
+        <option value="tag">Tag</option>
+      </select>
+    </label>
+    <label>Anzahl
+      <input type="number" id="topLimit" class="sm" value="10" min="1" max="100">
+    </label>
+    <button id="topApply">Anwenden</button>
+  </div>
+  <canvas id="top" height="140"></canvas>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+<script>
+// Money helper mirroring internal/money.FormatCents (German notation).
+function eur(cents) {
+  const neg = cents < 0; cents = Math.abs(cents);
+  const euros = Math.floor(cents / 100), rem = cents % 100;
+  let s = euros.toLocaleString('de-DE');
+  return (neg ? '-' : '') + s + ',' + String(rem).padStart(2, '0') + ' €';
+}
+
+async function getJSON(url) {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
+}
+
+// --- Timeline chart with drill-down + item filter selection ---
+let timelineChart = null;
+let timelineData = [];
+const selectedItems = []; // chip filter: names to narrow the timeline
+
+function currentFilter() { return selectedItems.join(' '); }
+
+function renderChips() {
+  const box = document.getElementById('chips');
+  box.innerHTML = '';
+  selectedItems.forEach((name, idx) => {
+    const chip = document.createElement('span');
+    chip.className = 'tag';
+    chip.textContent = name + ' ';
+    const x = document.createElement('button');
+    x.textContent = '×';
+    x.onclick = () => { selectedItems.splice(idx, 1); afterFilterChange(); };
+    chip.appendChild(x);
+    box.appendChild(chip);
+  });
+  const label = document.getElementById('timelineFilter');
+  label.textContent = selectedItems.length
+    ? 'Gefiltert auf: ' + selectedItems.join(', ')
+    : 'Kein Filter — Balken anklicken für Details.';
+}
+
+function afterFilterChange() {
+  renderChips();
+  loadTimeline();
+  document.getElementById('periodItems').innerHTML = '';
+}
+
+async function loadTimeline() {
+  const gran = document.getElementById('granularity').value;
+  const item = currentFilter();
+  const url = '/api/spend?granularity=' + encodeURIComponent(gran) +
+    (item ? '&item=' + encodeURIComponent(item) : '');
+  timelineData = await getJSON(url);
+
+  const labels = timelineData.map(d => d.period);
+  const values = timelineData.map(d => d.total_cents / 100);
+  const cfg = {
+    type: 'bar',
+    data: { labels, datasets: [{ label: 'Ausgaben', data: values, backgroundColor: '#4f9cff' }] },
+    options: {
+      onClick: (evt, els) => { if (els.length) drillPeriod(els[0].index); },
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: c => eur(Math.round(c.parsed.y * 100)) } }
+      },
+      scales: {
+        x: { ticks: { color: '#8a92a3' }, grid: { color: '#2a2f3a' } },
+        y: { ticks: { color: '#8a92a3', callback: v => eur(Math.round(v * 100)) }, grid: { color: '#2a2f3a' } }
+      }
+    }
+  };
+  if (timelineChart) { timelineChart.data = cfg.data; timelineChart.options = cfg.options; timelineChart.update(); }
+  else timelineChart = new Chart(document.getElementById('timeline'), cfg);
+}
+
+async function drillPeriod(index) {
+  const d = timelineData[index];
+  if (!d) return;
+  const item = currentFilter();
+  const url = '/api/period-items?start=' + encodeURIComponent(d.start) +
+    '&end=' + encodeURIComponent(d.end) + (item ? '&item=' + encodeURIComponent(item) : '');
+  const items = await getJSON(url);
+  const box = document.getElementById('periodItems');
+  if (!items.length) { box.innerHTML = '<p class="muted">Keine Artikel in diesem Zeitraum.</p>'; return; }
+
+  const rows = items.map(it =>
+    '<tr><td><a href="#" data-name="' + it.name.replace(/"/g, '&quot;') + '">' +
+    it.name + '</a></td><td class="num">' + it.count + '</td><td class="num">' +
+    eur(it.total_cents) + '</td></tr>').join('');
+  box.innerHTML =
+    '<h3>Artikel in ' + d.period + '</h3>' +
+    '<p class="muted">Artikel anklicken, um ihn zum Filter hinzuzufügen.</p>' +
+    '<table><thead><tr><th>Artikel</th><th class="num">Anz.</th><th class="num">Summe</th></tr></thead><tbody>' +
+    rows + '</tbody></table>';
+  box.querySelectorAll('a[data-name]').forEach(a => {
+    a.onclick = (e) => {
+      e.preventDefault();
+      const name = a.getAttribute('data-name');
+      if (!selectedItems.includes(name)) { selectedItems.push(name); afterFilterChange(); }
+    };
+  });
+}
+
+// --- Top spend chart ---
+let topChart = null;
+async function loadTop() {
+  const from = document.getElementById('topFrom').value;
+  const to = document.getElementById('topTo').value;
+  const by = document.getElementById('topBy').value;
+  const limit = document.getElementById('topLimit').value || 10;
+  const url = '/api/top?by=' + by + '&limit=' + encodeURIComponent(limit) +
+    (from ? '&from=' + encodeURIComponent(from) : '') +
+    (to ? '&to=' + encodeURIComponent(to) : '');
+  const data = await getJSON(url);
+  const labels = data.map(d => d.label);
+  const values = data.map(d => d.total_cents / 100);
+  const cfg = {
+    type: 'bar',
+    data: { labels, datasets: [{ label: 'Ausgaben', data: values, backgroundColor: '#3fb879' }] },
+    options: {
+      indexAxis: 'y',
+      onClick: (evt, els) => {
+        if (!els.length || by !== 'item') return;
+        const name = labels[els[0].index];
+        if (!selectedItems.includes(name)) { selectedItems.push(name); afterFilterChange(); }
+      },
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: c => eur(Math.round(c.parsed.x * 100)) } }
+      },
+      scales: {
+        x: { ticks: { color: '#8a92a3', callback: v => eur(Math.round(v * 100)) }, grid: { color: '#2a2f3a' } },
+        y: { ticks: { color: '#8a92a3' }, grid: { color: '#2a2f3a' } }
+      }
+    }
+  };
+  if (topChart) { topChart.data = cfg.data; topChart.options = cfg.options; topChart.update(); }
+  else topChart = new Chart(document.getElementById('top'), cfg);
+}
+
+document.getElementById('granularity').onchange = loadTimeline;
+document.getElementById('topApply').onclick = loadTop;
+loadTimeline();
+loadTop();
+</script>
+{{end}}
